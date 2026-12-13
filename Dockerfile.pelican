@@ -1,0 +1,29 @@
+ARG OPEN_SHEN_VERSION=0.1.3
+ARG OPEN_SHEN_BASE=ghcr.io/kingrainbow44/open-shen/bin:${OPEN_SHEN_VERSION}
+FROM ${OPEN_SHEN_BASE}
+ARG OPEN_SHEN_VERSION
+ARG OPEN_SHEN_REF=v${OPEN_SHEN_VERSION}
+
+USER root
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends jq \
+  && rm -rf /var/lib/apt/lists/* \
+  && curl --fail --silent --show-error --location \
+  "https://raw.githubusercontent.com/KingRainbow44/Open-Shen/${OPEN_SHEN_REF}/resources/open-shen.example.toml" \
+  --output /usr/share/open-shen/open-shen.example.toml
+COPY --chmod=755 pelican-entrypoint.sh /usr/local/bin/pelican-entrypoint
+
+ENV HOME=/home/container \
+  OPEN_SHEN_CONFIG=/home/container/open-shen.toml \
+  OPEN_SHEN__RESOURCES__PATH=/home/container/pack \
+  OPEN_SHEN__SDK__AUTO_CREATE=false \
+  OPEN_SHEN__SDK__DATABASE__URL=sqlite:///home/container/data/accounts.db \
+  OPEN_SHEN__DBGATE__DATABASE__URL=sqlite:///home/container/data/region-dev.db \
+  OPEN_SHEN__ADMIN__LISTEN=127.0.0.1:22400 \
+  OPEN_SHEN__ADMIN__TOKENS='[{ name = "ops", token_env = "OPEN_SHEN_ADMIN_TOKEN", permissions = "*" }]' \
+  OPEN_SHEN__METRICS__ENABLED=false
+
+WORKDIR /home/container
+USER open-shen
+ENTRYPOINT ["/usr/local/bin/pelican-entrypoint"]
+CMD []

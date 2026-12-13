@@ -1,0 +1,102 @@
+{
+  "meta": {
+    "version": "PLCN_v3",
+    "update_url": null
+  },
+  "name": "Open Shen (All-in-One)",
+  "author": "aster@aster.sh",
+  "uuid": "c7f56af7-5249-44fc-a276-1e20f625ce17",
+  "description": "Open Shen all-in-one on Linux x86-64. Build the bundled Pelican runtime image on the Wings node and assign an HTTP primary allocation plus a separate UDP gate allocation. Resource packs are fetched from Autopatch unless manual mode is selected.",
+  "tags": [
+    "game"
+  ],
+  "features": null,
+  "docker_images": {
+    "Open Shen Alpha (local)": "~open-shen-pelican:alpha",
+    "Open Shen 0.1.3 (local)": "~open-shen-pelican:0.1.3"
+  },
+  "file_denylist": [],
+  "startup_commands": {
+    "Default": "open-shen"
+  },
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\":\"game serving tunnels at\",\"strip_ansi\":true}",
+    "logs": "{}",
+    "stop": "^SIGTERM"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/sh\nset -eu\nmkdir -p /mnt/server/pack /mnt/server/data\nif [ \"${RESOURCE_PACK_VERSION:-manual}\" = manual ] && [ ! -f /mnt/server/pack/pack.toml ]; then\n    printf '%s\\n' 'Upload the unpacked resource pack so pack/pack.toml exists before starting.'\nfi\n",
+      "container": "debian:bookworm-slim",
+      "entrypoint": "sh"
+    }
+  },
+  "variables": [
+    {
+      "name": "Public IPv4 address",
+      "description": "The IPv4 address players use to reach the UDP gate. Use the public address if the Wings node is behind NAT. Do not enter a hostname.",
+      "env_variable": "PUBLIC_IP",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": [
+        "required",
+        "ipv4"
+      ]
+    },
+    {
+      "name": "UDP gate port",
+      "description": "Must match an additional allocation assigned to this server and be reachable on UDP. Use the same port on any upstream port forward.",
+      "env_variable": "GATE_PORT",
+      "default_value": "22102",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": [
+        "required",
+        "integer",
+        "between:1024,65535"
+      ]
+    },
+    {
+      "name": "Admin token",
+      "description": "A unique token of at least 32 bytes for the loopback admin CLI. Generate one with openssl rand -hex 32. The node operator and anyone who can read the server environment can access it.",
+      "env_variable": "OPEN_SHEN_ADMIN_TOKEN",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": [
+        "required",
+        "string",
+        "min:32",
+        "max:256"
+      ]
+    },
+    {
+      "name": "Resource pack version",
+      "description": "Use a pinned Autopatch version (recommended), latest to check for updates on each start, or manual to use your unpacked pack/ directory. Match the pack to the server release.",
+      "env_variable": "RESOURCE_PACK_VERSION",
+      "default_value": "7.2.0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "string",
+        "max:64",
+        "regex:/^(?:manual|latest|[0-9][0-9A-Za-z.+-]*)$/D"
+      ]
+    },
+    {
+      "name": "Log level",
+      "description": "Use info normally. Debug and trace are useful for troubleshooting.",
+      "env_variable": "RUST_LOG",
+      "default_value": "info",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "in:info,debug,trace"
+      ]
+    }
+  ]
+}
