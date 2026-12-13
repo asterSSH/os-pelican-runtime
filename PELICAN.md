@@ -18,9 +18,9 @@ volume. No node-side build, Compose, Postgres, or NATS is needed.
    Generate a unique `OPEN_SHEN_ADMIN_TOKEN` with `openssl rand -hex 32` and set it in the server's
    startup variables. This token grants full admin access. A hidden Pelican variable is not a secret
    from anyone who can read the server process environment.
-4. Leave `RESOURCE_PACK_VERSION` at `7.2.0` to download and verify that exact ZIP on first start. For
-   an existing or custom pack, set it to `manual` and upload the unpacked folder via SFTP so that
-   `pack/pack.toml` exists. Managed downloads never replace the manual pack.
+4. Leave `RESOURCE_PACK_VERSION` at `7.2.0` to download the newest resource pack build for game version
+   7.2.0 on first start. For an existing or custom pack, set it to `manual` and upload the unpacked folder
+   via SFTP so that `pack/pack.toml` exists. Managed downloads never replace the manual pack.
 5. Start the server and wait for `game serving tunnels at` in the console. The first start writes
    `open-shen.toml` from the image's example if no config exists. The image overrides the ports, advertised address,
    pack and database paths, and admin settings through environment variables.
@@ -33,11 +33,13 @@ same upstream revision. CI publishes a `build-...` snapshot and points `:alpha` 
 restart running servers. Restart in Pelican to pick up the published image. No egg reimport is
 needed, and existing `open-shen.toml` is preserved, so review new settings when upgrading.
 
-Set `RESOURCE_PACK_VERSION=latest` to check the [Autopatch manifest](https://autopatch.openshen.net/manifest/resources)
-at each start. Server and pack releases are independent, so prefer a compatible exact pack version.
-Downloaded ZIPs are cached under `pack/.autopatch/`. A pin uses its cached copy without contacting
-Autopatch. `latest` still checks the manifest, but it reuses the ZIP if the selected version is
-already cached. If the check fails, pin a previously downloaded version to start from cache.
+Each start checks the [Autopatch manifest](https://autopatch.openshen.net/manifest/resources). A game
+version such as `7.2.0` resolves to the newest build for that version, including `7.2.0+<build>` rebuilds.
+`latest` uses the manifest's overall latest build, which may be for a different game version. An exact
+build such as `7.2.0+202612132252` is used as-is. Downloaded ZIPs are cached under `pack/.autopatch/`
+and reused when the resolved version is already cached. If the manifest check fails, a game version uses
+the most recently downloaded cached build for that version; the server fails to start only when none is
+cached. `latest` has no cache fallback, so pin an exact cached build if Autopatch is unreachable.
 
 Before upgrading, stop the server and back up `data/`. To roll back, add the GHCR snapshot image
 from an earlier successful workflow run's summary to the egg, select it on the server, and pin the
