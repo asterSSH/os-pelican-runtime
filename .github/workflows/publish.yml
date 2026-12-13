@@ -1,0 +1,64 @@
+name: Publish Pelican runtime
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish.yml'
+      - 'Dockerfile.pelican'
+      - 'Dockerfile.pelican.dockerignore'
+      - 'pelican-entrypoint.sh'
+      - 'refresh-pelican-image.sh'
+  schedule:
+    - cron: '23 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-pelican-runtime
+
+jobs:
+  publish:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Publish to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PELICAN_IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          upstream=ghcr.io/kingrainbow44/open-shen/bin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          docker pull --platform linux/amd64 "$upstream:latest"
+          base=$(docker image inspect --format '{{index .RepoDigests 0}}' "$upstream:latest")
+          if [[ $base != "$upstream"@sha256:* || ! ${base##*:} =~ ^[a-f0-9]{64}$ ]]; then
+            printf 'Unexpected upstream image digest: %s\n' "$base" >&2
+            exit 1
+          fi
+          digest=${base##*@}
+          snapshot="$image:build-${digest#sha256:}-$GITHUB_SHA"
+
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if ! published=$(docker manifest inspect "$snapshot" 2>/dev/null); then
+            bash refresh-pelican-image.sh "$digest"
+            docker tag open-shen-pelican:alpha "$snapshot"
+            docker push "$snapshot"
+            published=$(docker manifest inspect "$snapshot")
+          fi
+
+          # Promote an existing snapshot too, so a retry can repair a failed alpha update.
+          if [[ $(docker manifest inspect "$image:alpha" 2>/dev/null || true) != "$published" ]]; then
+            docker buildx imagetools create --prefer-index=false --tag "$image:alpha" "$snapshot"
+          fi
+          printf 'Pelican image: `%s:alpha`\n\nRollback tag: `%s`\n' "$image" "$snapshot" >> "$GITHUB_STEP_SUMMARY"

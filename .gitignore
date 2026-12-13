@@ -1,0 +1,5 @@
+.env
+.env.*
+/open-shen.toml
+/pack/
+/data/
