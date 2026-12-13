@@ -74,7 +74,7 @@
     },
     {
       "name": "Resource pack version",
-      "description": "Use a pinned Autopatch version (recommended), latest to check for updates on each start, or manual to use your unpacked pack/ directory. Match the pack to the server release.",
+      "description": "A game version such as 7.2.0 pulls the newest build for that version on each start (recommended). An exact build such as 7.2.0+202612132252 pins that build, latest uses the newest build overall, and manual uses your unpacked pack/ directory. Match the pack to the server release.",
       "env_variable": "RESOURCE_PACK_VERSION",
       "default_value": "7.2.0",
       "user_viewable": true,

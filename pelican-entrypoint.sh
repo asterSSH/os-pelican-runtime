@@ -19,6 +19,25 @@ if [[ $SERVER_PORT == "$GATE_PORT" ]]; then
     exit 1
 fi
 
+# Print the build name of the most recently downloaded cached ZIP for a game version
+# (e.g. "7.2.0" or "7.2.0+<build>"). Fails if none exists.
+newest_cached_pack() {
+    local game=$1 f best=
+    local -a files=()
+    shopt -s nullglob
+    for f in "pack/.autopatch/${game}.zip" "pack/.autopatch/${game}+"*.zip; do
+        [[ -s $f ]] && files+=("$f")
+    done
+    shopt -u nullglob
+    (( ${#files[@]} )) || return 1
+    best=${files[0]}
+    for f in "${files[@]}"; do
+        [[ $f -nt $best ]] && best=$f
+    done
+    best=${best##*/}
+    printf '%s\n' "${best%.zip}"
+}
+
 version=${RESOURCE_PACK_VERSION:-manual}
 if [[ $version == manual ]]; then
     if [[ ! -r pack/pack.toml ]]; then
@@ -27,19 +46,43 @@ if [[ $version == manual ]]; then
     fi
 else
     autopatch=https://autopatch.openshen.net
-    manifest=
+    manifest=$(curl -fsSL --proto '=https' --connect-timeout 10 --max-time 30 "$autopatch/manifest/resources") || manifest=
     if [[ $version == latest ]]; then
-        manifest=$(curl -fsSL --proto '=https' --connect-timeout 10 --max-time 30 "$autopatch/manifest/resources")
+        if [[ -z $manifest ]]; then
+            printf '%s\n' 'Could not fetch the Autopatch manifest.' >&2
+            exit 1
+        fi
         version=$(jq -er 'select(.schema == 1) | .latest' <<< "$manifest")
+    elif [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        game=$version
+        if [[ -n $manifest ]]; then
+            # A bare game version (e.g. 7.2.0) selects the newest build for that version:
+            # either the plain release or a "7.2.0+<build>" rebuild, whichever was released last.
+            if ! version=$(jq -er --arg game "$game" '
+                select(.schema == 1) | [.versions[]
+                    | select(.version == $game or (.version | startswith($game + "+")))]
+                | sort_by(.released) | last | .version
+            ' <<< "$manifest"); then
+                printf 'No resource pack for game version %s in Autopatch.\n' "$game" >&2
+                exit 1
+            fi
+        else
+            # Autopatch is unreachable: fall back to the most recently downloaded cached build.
+            if ! version=$(newest_cached_pack "$game"); then
+                printf 'Autopatch is unreachable and no cached resource pack for %s exists.\n' "$game" >&2
+                exit 1
+            fi
+            printf 'Autopatch is unreachable; using cached resource pack %s.\n' "$version" >&2
+        fi
     fi
     if [[ ! $version =~ ^[0-9][0-9A-Za-z.+-]{0,63}$ ]]; then
         printf 'Invalid resource pack version: %s\n' "$version" >&2
         exit 1
     fi
+    printf 'Resolved resource pack version: %s\n' "$version"
     mkdir -p pack/.autopatch
     archive="pack/.autopatch/${version}.zip"
     if [[ ! -s $archive ]]; then
-        manifest=${manifest:-$(curl -fsSL --proto '=https' --connect-timeout 10 --max-time 30 "$autopatch/manifest/resources")}
         if ! sha256=$(jq -er --arg version "$version" '
             select(.schema == 1) | .versions[] | select(.version == $version)
             | .sha256 | select(type == "string" and test("^[a-f0-9]{64}$"))
