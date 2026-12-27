@@ -1,0 +1,23 @@
+# Every setting: https://github.com/KingRainbow44/Open-Shen/blob/main/resources/open-shen.example.toml
+
+[server]
+region = "dev"
+id = 1
+
+[broker]
+kind = "in_process"
+
+[sdk]
+regions = ["dev"]
+
+[dispatch.regions.dev]
+title = "Open Shen"
+accept_versions = ["7.2", "7.3"]
+
+[node]
+
+[multi]
+services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
+
+[game.tunnel]
+listen = "mem"
